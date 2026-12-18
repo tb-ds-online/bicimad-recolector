@@ -1,7 +1,7 @@
 name: Recoger BiciMAD
 
 # Lo lanza cada 15 minutos (minutos 7, 22, 37 y 52) un job de cron-job.org que llama a la API
-# de GitHub. El cron de GitHub no se dispara de forma fiable en este repo: ver MANTENIMIENTO.md.
+# de GitHub, porque el cron propio de GitHub no se dispara de forma fiable en este repo.
 on:
   workflow_dispatch:
 
