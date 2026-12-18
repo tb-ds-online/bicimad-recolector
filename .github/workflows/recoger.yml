@@ -2,6 +2,7 @@ name: Recoger BiciMAD
 
 on:
   schedule:
+    # Cada 15 minutos, evitando los minutos en punto, que es cuando GitHub va más cargado
     - cron: "7,22,37,52 * * * *"
   workflow_dispatch:
 
@@ -22,7 +23,7 @@ jobs:
           enable-cache: true
 
       - name: Configurar Python
-        run: uv python install 3.14
+        run: uv python install
 
       - run: uv sync --frozen --no-dev
 

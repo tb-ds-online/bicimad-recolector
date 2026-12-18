@@ -2,6 +2,7 @@ name: Exportar día a Parquet
 
 on:
   schedule:
+    # GitHub usa UTC: 03:20 UTC son las 04:20 en Madrid (05:20 en verano)
     - cron: "20 3 * * *"
 
   workflow_dispatch:
@@ -31,7 +32,7 @@ jobs:
           enable-cache: true
 
       - name: Configurar Python
-        run: uv python install 3.14
+        run: uv python install
 
       - run: uv sync --frozen --no-dev
 
@@ -56,6 +57,9 @@ jobs:
           if git diff --cached --quiet; then
             echo "Sin cambios"
           else
-            git commit -m "chore(datos): actualización de Parquet"
+            DIA="${FECHA:-$(TZ=Europe/Madrid date -d yesterday +%F)}"
+            git commit -m "chore(datos): lecturas de $DIA"
             git push
           fi
+        env:
+          FECHA: ${{ inputs.fecha }}
