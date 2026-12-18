@@ -34,7 +34,8 @@ jobs:
       - name: Configurar Python
         run: uv python install
 
-      - run: uv sync --frozen --no-dev
+      - name: Instalar dependencias
+        run: uv sync --frozen --no-dev
 
       - name: Exportar datos
         run: |
@@ -63,3 +64,9 @@ jobs:
           fi
         env:
           FECHA: ${{ inputs.fecha }}
+
+      - name: Podar datos antiguos de PostgreSQL
+        if: success()
+        run: uv run exportar --podar
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
