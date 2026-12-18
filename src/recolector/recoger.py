@@ -38,8 +38,11 @@ ON CONFLICT (station_id, momento) DO NOTHING
 
 def guardar(conexion: psycopg.Connection, estado: dict, informacion: dict) -> int:
     """Escribe estaciones y lecturas en una sola transacción. Devuelve las lecturas nuevas."""
+    # El esquema va en su propia transacción: CREATE INDEX IF NOT EXISTS bloquea la tabla
+    # aunque el índice ya exista, y así no se cruza con la poda ni con otra recogida.
+    conexion.execute(ESQUEMA.read_text())
+    conexion.commit()
     with conexion.transaction(), conexion.cursor() as cur:
-        cur.execute(ESQUEMA.read_text())
         cur.executemany(SQL_ESTACIONES, filas_estaciones(informacion))
         cur.executemany(SQL_LECTURAS, filas_lecturas(estado, informacion))
         return cur.rowcount  # filas insertadas; las repetidas no cuentan
