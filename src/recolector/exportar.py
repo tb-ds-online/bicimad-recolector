@@ -100,18 +100,28 @@ def podar(conexion: psycopg.Connection, hoy: date) -> int:
     return borradas
 
 
+
 def main() -> None:
     url = os.environ.get("DATABASE_URL")
     if not url:
         sys.exit("Falta la variable de entorno DATABASE_URL")
+
     hoy = datetime.now(MADRID).date()
+    solo_podar = sys.argv[1:] == ["--podar"]
+
+    if solo_podar:
+        with psycopg.connect(url, connect_timeout=30) as conexion:
+            b = podar(conexion, hoy)
+        print(f"{b} filas antiguas borradas de Postgres")
+        return
+
     dia = date.fromisoformat(sys.argv[1]) if len(sys.argv) > 1 else hoy - timedelta(days=1)
+
     with psycopg.connect(url, connect_timeout=30) as conexion:
         n = exportar_dia(conexion, dia)
         e = exportar_estaciones(conexion)
-        b = podar(conexion, hoy)
-    print(f"{dia}: {n} lecturas exportadas, {e} estaciones, {b} filas antiguas borradas de Postgres")
 
+    print(f"{dia}: {n} lecturas exportadas, {e} estaciones")
 
 if __name__ == "__main__":
     main()
