@@ -27,5 +27,10 @@ uv sync
 export DATABASE_URL="postgresql://..."
 uv run recoger
 uv run exportar 2026-12-19
-TEST_DATABASE_URL="postgresql://..." uv run pytest
+```
+
+Las pruebas que usan Postgres borran las tablas, así que necesitan una base local de usar y tirar, nunca la de Neon. Si `TEST_DATABASE_URL` coincide con `DATABASE_URL` o apunta a Neon, se saltan.
+
+```bash
+TEST_DATABASE_URL="postgresql://postgres@localhost:5432/pruebas" uv run pytest
 ```
