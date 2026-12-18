@@ -47,6 +47,8 @@ def test_exportar_y_podar(conexion, tmp_path, monkeypatch):
     tabla = pq.read_table(exportar.ruta_dia(dia))
     assert tabla.num_rows == 5 and tabla.schema == exportar.ESQUEMA_LECTURAS
     assert exportar.exportar_estaciones(conexion) == 5
+    estaciones = pq.read_table(tmp_path / "estaciones.parquet")
+    assert estaciones.schema == exportar.ESQUEMA_ESTACIONES   # UTC aunque la sesión use otra zona
 
     # Con el Parquet ya escrito, la poda borra ese día cuando queda fuera de la ventana.
     hoy = dia + timedelta(days=exportar.DIAS_EN_POSTGRES + 1)

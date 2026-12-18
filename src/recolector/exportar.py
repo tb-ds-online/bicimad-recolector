@@ -39,6 +39,21 @@ ESQUEMA_LECTURAS = pa.schema([
 ])
 
 
+ESQUEMA_ESTACIONES = pa.schema([
+    ("station_id", pa.string()),
+    ("codigo", pa.string()),
+    ("nombre", pa.string()),
+    ("direccion", pa.string()),
+    ("lat", pa.float64()),
+    ("lon", pa.float64()),
+    ("capacidad", pa.int32()),
+    ("capacidad_geovallada", pa.int32()),
+    ("es_virtual", pa.bool_()),
+    ("vista_por_primera_vez", pa.timestamp("us", tz="UTC")),
+    ("actualizada", pa.timestamp("us", tz="UTC")),
+])
+
+
 def ruta_dia(dia: date) -> Path:
     return CARPETA / "lecturas" / f"fecha={dia.isoformat()}.parquet"
 
@@ -71,11 +86,15 @@ def exportar_dia(conexion: psycopg.Connection, dia: date) -> int:
 
 
 def exportar_estaciones(conexion: psycopg.Connection) -> int:
+    """Guarda la tabla de estaciones con un esquema fijo. Si está vacía, no toca el fichero."""
+    columnas = ", ".join(ESQUEMA_ESTACIONES.names)
     with conexion.cursor() as cur:
-        cur.execute("SELECT * FROM estaciones ORDER BY station_id")
-        nombres = [c.name for c in cur.description]
-        filas = cur.fetchall()
-    tabla = pa.Table.from_pylist([dict(zip(nombres, f)) for f in filas])
+        filas = cur.execute(f"SELECT {columnas} FROM estaciones ORDER BY station_id").fetchall()
+    if not filas:
+        return 0
+    tabla = pa.Table.from_pylist(
+        [dict(zip(ESQUEMA_ESTACIONES.names, f)) for f in filas], schema=ESQUEMA_ESTACIONES
+    )
     CARPETA.mkdir(parents=True, exist_ok=True)
     pq.write_table(tabla, CARPETA / "estaciones.parquet", compression="zstd")
     return len(filas)
