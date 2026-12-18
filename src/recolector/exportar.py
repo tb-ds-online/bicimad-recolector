@@ -82,21 +82,28 @@ def exportar_estaciones(conexion: psycopg.Connection) -> int:
 
 
 def podar(conexion: psycopg.Connection, hoy: date) -> int:
-    """Borra de Postgres los días antiguos que ya están en Parquet."""
+    """Borra de Postgres los días antiguos que ya están completos en Parquet.
+
+    Un día solo se borra si su Parquet existe y tiene al menos tantas filas como
+    quedan de ese día en Postgres. Si el fichero se exportó antes de que llegaran
+    todas las lecturas, el día se conserva hasta que se vuelva a exportar.
+    """
     borradas = 0
     limite = hoy - timedelta(days=DIAS_EN_POSTGRES)
     with conexion.transaction(), conexion.cursor() as cur:
         dias = cur.execute(
-            "SELECT DISTINCT (momento AT TIME ZONE 'Europe/Madrid')::date FROM lecturas "
-            "WHERE momento < %s",
+            "SELECT (momento AT TIME ZONE 'Europe/Madrid')::date AS dia, count(*) "
+            "FROM lecturas WHERE momento < %s GROUP BY dia",
             (limites(limite)[0],),
         ).fetchall()
-        for (dia,) in dias:
-            if ruta_dia(dia).exists():
-                inicio, fin = limites(dia)
-                cur.execute("DELETE FROM lecturas WHERE momento >= %s AND momento < %s",
-                            (inicio, fin))
-                borradas += cur.rowcount
+        for dia, filas_postgres in dias:
+            ruta = ruta_dia(dia)
+            if not ruta.exists() or pq.read_metadata(ruta).num_rows < filas_postgres:
+                continue
+            inicio, fin = limites(dia)
+            cur.execute("DELETE FROM lecturas WHERE momento >= %s AND momento < %s",
+                        (inicio, fin))
+            borradas += cur.rowcount
     return borradas
 
 
