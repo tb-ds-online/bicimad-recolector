@@ -1,7 +1,7 @@
 [project]
 name = "bicimad-recolector"
 version = "0.1.0"
-description = "Recoge cada 15 minutos el estado de las estaciones de BiciMAD (GBFS) para el bloque de Machine Learning"
+description = "Recoge cada 15 minutos el estado de las estaciones de BiciMAD (GBFS)"
 readme = "README.md"
 requires-python = ">=3.13"
 dependencies = [
