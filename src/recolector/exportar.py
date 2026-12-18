@@ -1,0 +1,117 @@
+"""Exporta un día de lecturas a Parquet y libera espacio en Postgres.
+
+Uso: DATABASE_URL=postgresql://... uv run exportar [AAAA-MM-DD]
+Sin fecha, exporta el día de ayer en hora de Madrid.
+
+Cada día va a datos/lecturas/fecha=AAAA-MM-DD.parquet y la tabla de estaciones
+a datos/estaciones.parquet. Las lecturas con más de DIAS_EN_POSTGRES días solo
+se borran de Postgres si su Parquet ya existe.
+"""
+
+import os
+import sys
+from datetime import date, datetime, time, timedelta
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+import psycopg
+import pyarrow as pa
+import pyarrow.parquet as pq
+
+MADRID = ZoneInfo("Europe/Madrid")
+RAIZ = Path(__file__).resolve().parents[2]
+CARPETA = RAIZ / "datos"
+DIAS_EN_POSTGRES = int(os.environ.get("DIAS_EN_POSTGRES", "30"))
+
+ESQUEMA_LECTURAS = pa.schema([
+    ("momento", pa.timestamp("us", tz="UTC")),
+    ("station_id", pa.string()),
+    ("bicis", pa.int16()),
+    ("anclajes_libres", pa.int16()),
+    ("bicis_averiadas", pa.int16()),
+    ("anclajes_averiados", pa.int16()),
+    ("bicis_desbordadas", pa.int16()),
+    ("capacidad", pa.int16()),
+    ("en_servicio", pa.bool_()),
+    ("alquila", pa.bool_()),
+    ("devuelve", pa.bool_()),
+    ("ultimo_reporte", pa.timestamp("us", tz="UTC")),
+])
+
+
+def ruta_dia(dia: date) -> Path:
+    return CARPETA / "lecturas" / f"fecha={dia.isoformat()}.parquet"
+
+
+def limites(dia: date) -> tuple[datetime, datetime]:
+    """Inicio y fin del día en hora de Madrid (cubre los cambios de hora)."""
+    inicio = datetime.combine(dia, time.min, tzinfo=MADRID)
+    fin = datetime.combine(dia + timedelta(days=1), time.min, tzinfo=MADRID)
+    return inicio, fin
+
+
+def exportar_dia(conexion: psycopg.Connection, dia: date) -> int:
+    inicio, fin = limites(dia)
+    columnas = ", ".join(ESQUEMA_LECTURAS.names)
+    with conexion.cursor() as cur:
+        filas = cur.execute(
+            f"SELECT {columnas} FROM lecturas WHERE momento >= %s AND momento < %s "
+            "ORDER BY momento, station_id",
+            (inicio, fin),
+        ).fetchall()
+    if not filas:
+        return 0
+    tabla = pa.Table.from_pylist(
+        [dict(zip(ESQUEMA_LECTURAS.names, f)) for f in filas], schema=ESQUEMA_LECTURAS
+    )
+    destino = ruta_dia(dia)
+    destino.parent.mkdir(parents=True, exist_ok=True)
+    pq.write_table(tabla, destino, compression="zstd")
+    return len(filas)
+
+
+def exportar_estaciones(conexion: psycopg.Connection) -> int:
+    with conexion.cursor() as cur:
+        cur.execute("SELECT * FROM estaciones ORDER BY station_id")
+        nombres = [c.name for c in cur.description]
+        filas = cur.fetchall()
+    tabla = pa.Table.from_pylist([dict(zip(nombres, f)) for f in filas])
+    CARPETA.mkdir(parents=True, exist_ok=True)
+    pq.write_table(tabla, CARPETA / "estaciones.parquet", compression="zstd")
+    return len(filas)
+
+
+def podar(conexion: psycopg.Connection, hoy: date) -> int:
+    """Borra de Postgres los días antiguos que ya están en Parquet."""
+    borradas = 0
+    limite = hoy - timedelta(days=DIAS_EN_POSTGRES)
+    with conexion.transaction(), conexion.cursor() as cur:
+        dias = cur.execute(
+            "SELECT DISTINCT (momento AT TIME ZONE 'Europe/Madrid')::date FROM lecturas "
+            "WHERE momento < %s",
+            (limites(limite)[0],),
+        ).fetchall()
+        for (dia,) in dias:
+            if ruta_dia(dia).exists():
+                inicio, fin = limites(dia)
+                cur.execute("DELETE FROM lecturas WHERE momento >= %s AND momento < %s",
+                            (inicio, fin))
+                borradas += cur.rowcount
+    return borradas
+
+
+def main() -> None:
+    url = os.environ.get("DATABASE_URL")
+    if not url:
+        sys.exit("Falta la variable de entorno DATABASE_URL")
+    hoy = datetime.now(MADRID).date()
+    dia = date.fromisoformat(sys.argv[1]) if len(sys.argv) > 1 else hoy - timedelta(days=1)
+    with psycopg.connect(url, connect_timeout=30) as conexion:
+        n = exportar_dia(conexion, dia)
+        e = exportar_estaciones(conexion)
+        b = podar(conexion, hoy)
+    print(f"{dia}: {n} lecturas exportadas, {e} estaciones, {b} filas antiguas borradas de Postgres")
+
+
+if __name__ == "__main__":
+    main()

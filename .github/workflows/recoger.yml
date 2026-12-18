@@ -1,0 +1,24 @@
+name: Recoger BiciMAD
+
+on:
+  schedule:
+    - cron: "7,22,37,52 * * * *"   # cada 15 min, fuera de los minutos en punto, que van más cargados
+  workflow_dispatch:
+
+concurrency:
+  group: recoger
+  cancel-in-progress: false
+
+jobs:
+  recoger:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+      - run: uv sync --frozen --no-dev
+      - run: uv run recoger
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}

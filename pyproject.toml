@@ -1,0 +1,24 @@
+[project]
+name = "bicimad-recolector"
+version = "0.1.0"
+description = "Recoge cada 15 minutos el estado de las estaciones de BiciMAD (GBFS) para el bloque de Machine Learning"
+readme = "README.md"
+requires-python = ">=3.13"
+dependencies = [
+    "psycopg[binary]>=3.2",
+    "pyarrow>=18",
+]
+
+[project.scripts]
+recoger = "recolector.recoger:main"
+exportar = "recolector.exportar:main"
+
+[dependency-groups]
+dev = ["pytest>=8"]
+
+[build-system]
+requires = ["uv_build>=0.8,<0.12"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-name = "recolector"
