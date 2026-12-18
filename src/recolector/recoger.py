@@ -41,10 +41,8 @@ def guardar(conexion: psycopg.Connection, estado: dict, informacion: dict) -> in
     with conexion.transaction(), conexion.cursor() as cur:
         cur.execute(ESQUEMA.read_text())
         cur.executemany(SQL_ESTACIONES, filas_estaciones(informacion))
-        antes = cur.execute("SELECT count(*) FROM lecturas").fetchone()[0]
         cur.executemany(SQL_LECTURAS, filas_lecturas(estado, informacion))
-        despues = cur.execute("SELECT count(*) FROM lecturas").fetchone()[0]
-    return despues - antes
+        return cur.rowcount  # filas insertadas; las repetidas no cuentan
 
 
 def main() -> None:
@@ -56,6 +54,9 @@ def main() -> None:
     with psycopg.connect(url, connect_timeout=30) as conexion:
         nuevas = guardar(conexion, estado, informacion)
     print(f"{nuevas} lecturas nuevas de {len(estado['data']['stations'])} estaciones")
+    if nuevas == 0:
+        # El feed no ha cambiado desde la última lectura: que se vea en Actions.
+        sys.exit("El feed devuelve la misma lectura que la ejecución anterior")
 
 
 if __name__ == "__main__":
