@@ -10,7 +10,12 @@ import pytest
 
 psycopg = pytest.importorskip("psycopg")
 URL = os.environ.get("TEST_DATABASE_URL")
-pytestmark = pytest.mark.skipif(not URL, reason="sin TEST_DATABASE_URL")
+# Estas pruebas borran las tablas. Nunca deben correr contra la base de producción.
+ES_PRODUCCION = bool(URL) and (URL == os.environ.get("DATABASE_URL") or "neon.tech" in URL)
+pytestmark = [
+    pytest.mark.skipif(not URL, reason="sin TEST_DATABASE_URL"),
+    pytest.mark.skipif(ES_PRODUCCION, reason="TEST_DATABASE_URL apunta a producción"),
+]
 
 from recolector import exportar  # noqa: E402
 from recolector.feed import a_fecha  # noqa: E402
