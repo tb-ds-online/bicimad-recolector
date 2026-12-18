@@ -54,3 +54,47 @@ def test_exportar_y_podar(conexion, tmp_path, monkeypatch):
     hoy = dia + timedelta(days=exportar.DIAS_EN_POSTGRES + 1)
     assert exportar.podar(conexion, hoy) == 5
     assert conexion.execute("SELECT count(*) FROM lecturas").fetchone()[0] == 0
+
+
+def _dia_muestra():
+    return a_fecha(MUESTRA["status"]["last_updated"]).astimezone(exportar.MADRID).date()
+
+
+def test_poda_no_borra_un_dia_sin_parquet(conexion, tmp_path, monkeypatch):
+    monkeypatch.setattr(exportar, "CARPETA", tmp_path)
+    guardar(conexion, MUESTRA["status"], MUESTRA["information"])
+    hoy = _dia_muestra() + timedelta(days=exportar.DIAS_EN_POSTGRES + 1)
+    assert exportar.podar(conexion, hoy) == 0
+    assert conexion.execute("SELECT count(*) FROM lecturas").fetchone()[0] == 5
+
+
+def test_poda_no_borra_un_dia_con_parquet_incompleto(conexion, tmp_path, monkeypatch):
+    monkeypatch.setattr(exportar, "CARPETA", tmp_path)
+    guardar(conexion, MUESTRA["status"], MUESTRA["information"])
+    dia = _dia_muestra()
+    exportar.exportar_dia(conexion, dia)              # Parquet con 5 filas
+    tarde = dict(MUESTRA["status"], last_updated=MUESTRA["status"]["last_updated"] + 60)
+    guardar(conexion, tarde, MUESTRA["information"])  # llegan 5 más del mismo día
+    hoy = dia + timedelta(days=exportar.DIAS_EN_POSTGRES + 1)
+    assert exportar.podar(conexion, hoy) == 0
+    assert conexion.execute("SELECT count(*) FROM lecturas").fetchone()[0] == 10
+
+
+def test_poda_respeta_el_limite_de_la_ventana(conexion, tmp_path, monkeypatch):
+    monkeypatch.setattr(exportar, "CARPETA", tmp_path)
+    guardar(conexion, MUESTRA["status"], MUESTRA["information"])
+    dia = _dia_muestra()
+    exportar.exportar_dia(conexion, dia)
+    hoy = dia + timedelta(days=exportar.DIAS_EN_POSTGRES)  # justo en el límite: se conserva
+    assert exportar.podar(conexion, hoy) == 0
+    assert exportar.podar(conexion, hoy + timedelta(days=1)) == 5
+
+
+def test_estaciones_vacias_no_machacan_el_fichero(conexion, tmp_path, monkeypatch):
+    monkeypatch.setattr(exportar, "CARPETA", tmp_path)
+    guardar(conexion, MUESTRA["status"], MUESTRA["information"])
+    exportar.exportar_estaciones(conexion)
+    conexion.execute("DELETE FROM estaciones")
+    conexion.commit()
+    assert exportar.exportar_estaciones(conexion) == 0
+    assert pq.read_table(tmp_path / "estaciones.parquet").num_rows == 5
