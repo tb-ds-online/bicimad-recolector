@@ -1,8 +1,8 @@
 """Lectura y transformación del feed GBFS de BiciMAD."""
 
+import http.client
 import json
 import time
-import urllib.error
 import urllib.request
 from datetime import UTC, datetime
 
@@ -21,7 +21,9 @@ def descargar(feed: str, intentos: int = 3, espera: float = 10.0) -> dict:
         try:
             with urllib.request.urlopen(peticion, timeout=30) as respuesta:
                 return json.load(respuesta)
-        except (urllib.error.URLError, TimeoutError, json.JSONDecodeError):
+        # OSError cubre URLError, los timeouts y las conexiones cortadas; HTTPException,
+        # las respuestas incompletas; ValueError, un cuerpo que no es JSON.
+        except (OSError, http.client.HTTPException, ValueError):
             if intento == intentos:
                 raise
             time.sleep(espera * intento)
