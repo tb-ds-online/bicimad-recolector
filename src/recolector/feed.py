@@ -7,7 +7,7 @@ import urllib.request
 from datetime import UTC, datetime
 
 URL_BASE = "https://madrid.publicbikesystem.net/customer/gbfs/v2/es/"
-AGENTE = "bicimad-recolector (curso de Data Science, The Bridge)"
+AGENTE = "bicimad-recolector (Iván Cordero; +https://github.com/tb-ds-online/bicimad-recolector)"
 
 
 def descargar(feed: str, intentos: int = 3, espera: float = 10.0) -> dict:
