@@ -6,13 +6,30 @@ Notas para el equipo docente.
 
 | Workflow | Cuándo | Qué hace |
 |---|---|---|
-| Recoger BiciMAD (`recoger.yml`) | Minutos 7, 22, 37 y 52 de cada hora | Lee `station_status` y `station_information` del feed GBFS y guarda una fila por estación en Postgres (Neon) |
-| Exportar día a Parquet (`exportar.yml`) | 04:20 en Madrid en invierno, 05:20 en verano | Exporta el día anterior a `datos/lecturas/`, actualiza `datos/estaciones.parquet` y borra de Postgres los días de más de 30 días que ya están en Parquet |
+| Recoger BiciMAD (`recoger.yml`) | Minutos 7, 22, 37 y 52 de cada hora, hora de Madrid | Lee `station_status` y `station_information` del feed GBFS y guarda una fila por estación en Postgres (Neon) |
+| Exportar día a Parquet (`exportar.yml`) | 04:20, hora de Madrid | Exporta el día anterior a `datos/lecturas/`, actualiza `datos/estaciones.parquet` y borra de Postgres los días de más de 30 días que ya están en Parquet |
 
 - Feed: `https://madrid.publicbikesystem.net/customer/gbfs/v2/es/` (GBFS 2.3, sin clave).
 - Postgres: proyecto `bicimad` en Neon, plan gratuito. Un día ocupa unos 7,5 MB; el plan da 1 GB por proyecto.
 - La conexión está en el secreto `DATABASE_URL` del repositorio, con la cadena directa de Neon (sin `-pooler`).
-- Los commits diarios los firma `github-actions[bot]`. También evitan que GitHub desactive los workflows tras 60 días sin actividad.
+- Los commits diarios los firma `github-actions[bot]`.
+
+## Quién lanza los workflows
+
+Los lanza [cron-job.org](https://cron-job.org) llamando a la API de GitHub. El cron propio de GitHub (`schedule:`) nunca llegó a dispararse en este repo, y GitHub no garantiza que los workflows programados se ejecuten. Hay dos jobs en cron-job.org, con zona horaria Europe/Madrid:
+
+| Job | Horario (crontab) | URL |
+|---|---|---|
+| Recoger | `7,22,37,52 * * * *` | `https://api.github.com/repos/tb-ds-online/bicimad-recolector/actions/workflows/recoger.yml/dispatches` |
+| Exportar | `20 4 * * *` | `https://api.github.com/repos/tb-ds-online/bicimad-recolector/actions/workflows/exportar.yml/dispatches` |
+
+Los dos usan `POST`, el cuerpo `{"ref":"main"}` y estas cabeceras:
+
+- `Authorization: Bearer <token>`: token *fine-grained* solo para este repo, con el permiso **Actions: Read and write**.
+- `Accept: application/vnd.github+json`
+- `X-GitHub-Api-Version: 2022-11-28`
+
+Si el token caduca o se revoca, GitHub responde 401 y no se recoge nada: hay que generar otro y cambiarlo en los dos jobs. En Actions, estas ejecuciones aparecen con el evento `workflow_dispatch`.
 
 ## Tareas habituales
 

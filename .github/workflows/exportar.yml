@@ -1,10 +1,8 @@
 name: Exportar día a Parquet
 
+# Lo lanza cada día a las 04:20 (hora de Madrid) un job de cron-job.org que llama a la API
+# de GitHub. El cron de GitHub no se dispara de forma fiable en este repo: ver MANTENIMIENTO.md.
 on:
-  schedule:
-    # GitHub usa UTC: 03:20 UTC son las 04:20 en Madrid (05:20 en verano)
-    - cron: "20 3 * * *"
-
   workflow_dispatch:
     inputs:
       fecha:
