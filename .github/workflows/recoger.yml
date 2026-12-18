@@ -1,8 +1,9 @@
+
 name: Recoger BiciMAD
 
 on:
   schedule:
-    - cron: "7,22,37,52 * * * *"   # cada 15 min, fuera de los minutos en punto, que van más cargados
+    - cron: "7,22,37,52 * * * *"
   workflow_dispatch:
 
 concurrency:
@@ -13,12 +14,19 @@ jobs:
   recoger:
     runs-on: ubuntu-latest
     timeout-minutes: 5
+
     steps:
       - uses: actions/checkout@v6
+
       - uses: astral-sh/setup-uv@v7
         with:
           enable-cache: true
+
+      - name: Configurar Python
+        run: uv python install 3.14
+
       - run: uv sync --frozen --no-dev
+
       - run: uv run recoger
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
