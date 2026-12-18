@@ -1,57 +1,47 @@
 # bicimad-recolector
 
-Recoge cada 15 minutos el estado de las estaciones de BiciMAD y lo guarda para el bloque de Machine Learning del curso de Data Science & IA de The Bridge.
+Estado de las estaciones de BiciMAD cada 15 minutos, desde el 18 de diciembre de 2026.
 
-**Datos: Powered by [EMT de Madrid](https://www.emtmadrid.es).** Fuente: feed GBFS público de BiciMAD, reutilizado según los [términos de uso de EMT](https://mobilitylabs.emtmadrid.es/sip/terms-of-use). Cada fichero de datos conserva la fecha de su extracción.
+**Datos: Powered by [EMT de Madrid](https://www.emtmadrid.es).** Salen del feed público de BiciMAD y se reutilizan según los [términos de uso de EMT](https://mobilitylabs.emtmadrid.es/sip/terms-of-use). Cada fichero lleva en el nombre el día que cubre.
 
-## Qué hace
+## Ficheros
 
-| Paso | Cuándo | Qué hace |
-|---|---|---|
-| `recoger` | Cada 15 minutos (minutos 7, 22, 37 y 52) | Lee `station_status` y `station_information` y añade una fila por estación a Postgres |
-| `exportar` | Cada día a las 04:20, hora de Madrid | Guarda el día anterior en `datos/lecturas/fecha=AAAA-MM-DD.parquet` y la tabla de estaciones en `datos/estaciones.parquet`. Borra de Postgres los días de más de 30 días que ya están en Parquet (unos 7,5 MB al día; el plan gratuito de Neon da 1 GB por proyecto) |
-
-Los dos pasos los lanza GitHub Actions (`.github/workflows/`). Postgres está en [Neon](https://neon.com), en el plan gratuito.
-
-## Tablas
-
-**`estaciones`**: una fila por estación con su código, nombre, dirección, coordenadas y capacidad.
-
-**`lecturas`**: una fila por estación y lectura.
-
-| Columna | Origen en el feed |
+| Fichero | Contenido |
 |---|---|
-| `momento` | `last_updated` de `station_status` (UTC) |
-| `station_id` | `station_id` |
-| `bicis` | `num_bikes_available` |
-| `anclajes_libres` | `num_docks_available` |
-| `bicis_averiadas` | `num_bikes_disabled` |
-| `anclajes_averiados` | `num_docks_disabled` |
-| `bicis_desbordadas` | `num_bikes_overflow` (aparcadas en la zona geovallada) |
-| `capacidad` | `capacity` de `station_information` en ese momento |
-| `en_servicio` | `status = 'IN_SERVICE'` |
-| `alquila`, `devuelve` | `is_renting`, `is_returning` |
-| `ultimo_reporte` | `last_reported` de la estación (UTC) |
+| `datos/lecturas/fecha=AAAA-MM-DD.parquet` | Todas las lecturas de un día, en hora de Madrid. Unas 65.000 filas: unas 680 estaciones por 96 lecturas |
+| `datos/estaciones.parquet` | Una fila por estación: código, nombre, dirección, coordenadas y capacidad |
 
-El feed tiene datos raros a propósito de la realidad: estaciones fuera de servicio, capacidad 0, bicis desbordadas o un `ultimo_reporte` de hace semanas. No se limpian aquí: se limpian y se validan en el curso.
+El fichero de un día aparece en el repositorio la madrugada siguiente.
 
-## Puesta en marcha
+```python
+import pandas as pd
 
-1. Crear un proyecto en Neon y copiar su cadena de conexión.
-2. En el repositorio: **Settings → Secrets and variables → Actions → New repository secret**, con nombre `DATABASE_URL`.
-3. En **Actions**, lanzar a mano «Recoger BiciMAD» con **Run workflow** y comprobar que el log termina con `lecturas nuevas de … estaciones`.
-
-## En local
-
-```bash
-uv sync
-export DATABASE_URL="postgresql://..."
-uv run recoger
-uv run exportar 2026-12-19
-uv run pytest          # con TEST_DATABASE_URL también prueba contra Postgres
+lecturas = pd.read_parquet("datos/lecturas")          # todos los días juntos
+estaciones = pd.read_parquet("datos/estaciones.parquet")
 ```
 
-## Avisos
+## Columnas de `lecturas`
 
-- GitHub puede retrasar o saltarse alguna ejecución programada en horas de mucha carga. Los huecos se ven en `momento` y se tratan en el curso.
-- Si el repositorio pasa 60 días sin actividad, GitHub desactiva los workflows programados. El commit diario de `exportar` lo evita.
+| Columna | Qué es |
+|---|---|
+| `momento` | Hora de la lectura, en UTC |
+| `station_id` | Identificador de la estación; enlaza con `estaciones` |
+| `bicis` | Bicis disponibles para alquilar |
+| `anclajes_libres` | Anclajes libres para devolver una bici |
+| `bicis_averiadas` | Bicis ancladas que no se pueden alquilar |
+| `anclajes_averiados` | Anclajes que no funcionan |
+| `bicis_desbordadas` | Bicis aparcadas en la zona de la estación, fuera de los anclajes |
+| `capacidad` | Número de anclajes de la estación en ese momento |
+| `en_servicio` | La estación funciona con normalidad |
+| `alquila`, `devuelve` | Se puede sacar o dejar una bici |
+| `ultimo_reporte` | Última vez que la estación envió datos, en UTC |
+
+## Antes de analizar
+
+Son datos reales y tienen los problemas de los datos reales:
+
+- **Faltan lecturas.** Algunas ejecuciones programadas se retrasan o no llegan a lanzarse, así que entre dos `momento` seguidos puede haber más de 15 minutos.
+- **Hay estaciones fuera de servicio** que siguen apareciendo, con `en_servicio = False`.
+- **Hay estaciones con `capacidad` 0** o con más bicis que anclajes, por las bicis desbordadas.
+- **`ultimo_reporte` puede ser de hace días o semanas.** En ese caso la lectura repite el último dato que se recibió de esa estación.
+- **Las horas están en UTC.** Madrid va una hora por delante en invierno y dos en verano.
